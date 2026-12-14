@@ -14,3 +14,7 @@ Recordings from freesound.org:
 - "Tuesday Morning on the Shore" by JohnLaVine333 (CC0)
 - "Wading in Shallow Water" by ryansitz (CC0)
 - "Underwater Ambience" by Kinoton (CC0)
+- "Rat Scurry" by alexyquest42, Alex Kingsley (CC BY 4.0)
+- "Bangs, Knocks, Thuds and Hits" by Alex_hears_things (CC0)
+- "Mouse Squeaks" by shyguy014 (CC0)
+- "Monster Exhale" by ecfike (CC0)

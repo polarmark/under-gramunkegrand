@@ -1,9 +1,9 @@
 // Sound engine: recorded beds (looped with crossfades) plus synthesized layers and effects.
 (function(){
 let ctx=null,master,comp,rev,revIn,noise,isMuted=false,scene=null,group=null,timers=[],sanity=1;
-const beds={},BED_FILES={wind:'audio/wind.mp3',cabin:'audio/cabin.mp3',shore:'audio/shore.mp3',room:'audio/room.mp3',row:'audio/row.mp3',choir:'audio/choir.mp3',car:'audio/car.mp3',mine:'audio/mine.mp3',breath:'audio/breath.mp3',lift:'audio/lift.mp3',lampout:'audio/lampout.mp3',morning:'audio/morning.mp3',wading:'audio/wading.mp3',underwater:'audio/underwater.mp3'};
+const beds={},BED_FILES={wind:'audio/wind.mp3',cabin:'audio/cabin.mp3',shore:'audio/shore.mp3',room:'audio/room.mp3',row:'audio/row.mp3',choir:'audio/choir.mp3',car:'audio/car.mp3',mine:'audio/mine.mp3',breath:'audio/breath.mp3',lift:'audio/lift.mp3',lampout:'audio/lampout.mp3',knocks:'audio/knocks.mp3',rats:'audio/rats.mp3',bigbreath:'audio/bigbreath.mp3',morning:'audio/morning.mp3',wading:'audio/wading.mp3',underwater:'audio/underwater.mp3'};
 // Optional recordings: a missing file loads as null and simply stays silent, so each slot fills in when its file is added.
-const OPTIONAL=['car','mine','breath','lift','lampout','morning','wading','underwater'];
+const OPTIONAL=['knocks','rats','bigbreath','car','mine','breath','lift','lampout','morning','wading','underwater'];
 let drone=null,heart=null,tinn=null;
 const R=(a,b)=>a+Math.random()*(b-a);
 const now=()=>ctx.currentTime;
@@ -95,7 +95,12 @@ sfx:safe(function(n){const t=now(),m=master;
   if(n==='lamp')lamp(m,.8);
   else if(n==='knock3'){const l=filt('lowpass',400,.7,gain(.9,pan(-.5,m)));[0,.42,.84].forEach(d=>{tone(l,t+d,{f:95,a:.003,d:.16,peak:.8,glide:60});burst(l,t+d,{f:300,q:.7,d:.08,peak:.4,type:'lowpass'})})}
   else if(n==='chime'){tone(m,t,{f:880,d:.5,peak:.06});tone(m,t+.14,{f:1318.5,d:.7,peak:.05})}
-  else if(n==='flinch'){tone(m,t,{f:70,a:.005,d:.35,peak:.5,glide:38});[311,330,466].forEach(f=>tone(revIn,t+.02,{f,type:'sawtooth',a:.01,d:.4,peak:.03}))}
+  else if(n==='flinch'||n==='flinch2'){
+    // Sanity loss: low thump plus a short scrape of clashing strings and a noise burst; flinch2 (losing 2) is longer and heavier.
+    const big=n==='flinch2',k=big?1.6:1,hp=filt('highpass',300,.7,m);
+    tone(m,t,{f:70,a:.005,d:.35*k,peak:.5,glide:38});burst(m,t,{f:1800,q:.9,a:.003,d:.09*k,peak:.45});
+    [466.2,493.9,523.3,554.4].forEach(f=>{tone(hp,t+.005,{f,type:'sawtooth',a:.006,d:.32*k,peak:.055,glide:f*.94});tone(revIn,t+.005,{f,type:'sawtooth',a:.006,d:.4*k,peak:.04})});
+    if(big){tone(m,t+.12,{f:55,a:.005,d:.5,peak:.4,glide:30});burst(m,t+.12,{f:900,q:.8,a:.004,d:.18,peak:.3})}}
   else if(n==='gain'){[392,493.9,587.3].forEach((f,i)=>tone(m,t+i*.05,{f,d:1.4,a:.15,peak:.035}))}
   else if(n==='truth'){[[110,1],[220,.5],[303,.35],[594,.2],[880,.08]].forEach(([f,a])=>{tone(m,t,{f,a:.005,d:7,peak:.18*a});tone(revIn,t,{f,a:.005,d:7,peak:.25*a})})}
   else if(n==='page'){for(let i=0;i<3;i++)burst(m,t+i*.09,{f:R(2500,5000),q:.6,a:.02,d:.12,peak:.12})}
@@ -107,6 +112,11 @@ sfx:safe(function(n){const t=now(),m=master;
   else if(n==='steps')steps(pan(-.6,m),5);
   else if(n==='oar'){const b=beds.row;if(b){const s=ctx.createBufferSource(),g=gain(.7,m);s.buffer=b;s.connect(g);s.start(t,0);s.stop(t+Math.min(8,b.duration))}else burst(m,t,{f:600,q:.5,a:.2,d:.6,peak:.2})}
 }),
+// Jump scare: the scene sound drops to near silence for about a second, then the recording hits. onHit fires at the hit.
+scare:safe(function(k,onHit){const g=group,t=now();loadBed(k);
+  if(g){g.gain.cancelScheduledValues(t);g.gain.setTargetAtTime(.04,t,.12)}if(drone)drone.g.gain.setTargetAtTime(.003,t,.12);
+  setTimeout(()=>{if(!ctx)return;once(k,k==='bigbreath'?1:1.3,master);if(onHit)try{onHit()}catch(e){}
+    setTimeout(()=>{if(g===group&&g)g.gain.setTargetAtTime(1,now(),1.2);setDrone()},k==='rats'?2600:1800)},1150)}),
 setSanity:safe(function(x){sanity=Math.max(0,Math.min(1,x));setDrone()}),
 setMuted(b){isMuted=!!b;try{if(ctx)master.gain.setTargetAtTime(isMuted?0:.9,ctx.currentTime,.2)}catch(e){}},
 get muted(){return isMuted}

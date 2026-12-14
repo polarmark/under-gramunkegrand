@@ -186,7 +186,7 @@ c:[{t:'Hang up',to:'wall'}]},
 wall:{act:1,t:[
 "The scratching is loudest by the coffee machine. The plaster there is warm, and gives under your palm like skin over a pulse.",
 "Gråmunkegränd means Greyfriars Lane. The Franciscans kept a monastery here for two and a half centuries, until Gustav Vasa closed it in 1527. Nobody knows where the friars went.",
-"You knock. Three knocks come back."],
+"You knock. Three knocks come back."],scare:'knocks',
 c:[{t:'Press your ear to the wall',to:'listen'},{t:'Break through with the framed client award',to:'cellar',d:-1},{t:'Look for another way down',to:'cupboard'}]},
 
 listen:{act:1,t:[
@@ -216,7 +216,7 @@ ledger_read:{act:1,tw:1,t:[
 "You look up. The rats in the front row are sitting very straight. The iron ring in the nearest one's ear is stamped 112. Entry 112 is a harbor wall, begun in 1489. It was never finished. He is still waiting to see it done. He is very patient.",
 "The last pages are in a modern hand: every power line, every plant, every permit in your chapter 4. The muscles and sinews of Sweden's transition, waiting to be finished. On the very last line is a new entry, in your own handwriting. <i>Chapter 4. Begun tonight.</i> ",
 "In the front row, between two of the brothers, there is an empty space. It is about your size.",
-"Behind you, the rats get up."],
+"Behind you, the rats get up."],scare:'rats',
 c:[{t:'Follow them',to:'tunnel'}]},
 
 tunnel:{act:1,t:[
@@ -379,7 +379,7 @@ queen:{act:3,tw:1,t:[
 {k:'time',t:"You can see how long Erik has been down here. It is longer than three days."},
 {k:'ground',t:"You know what she is offering. One more name on the stick."}],
 look:[
- {id:'seam',label:'The black seam',r:[262,282,200,112],t:["You hold your hand over the crack. It is the same warmth that breathed out of the archway in the cellar, and out of the wall behind the coffee machine at Gråmunkegränd. It has been under everything, all night."],d:-1},
+ {id:'seam',label:'The black seam',r:[262,282,200,112],scare:'bigbreath',t:["You hold your hand over the crack. It is the same warmth that breathed out of the archway in the cellar, and out of the wall behind the coffee machine at Gråmunkegränd. It has been under everything, all night."],d:-1},
  {id:'queen',label:'The queen',r:[350,95,80,178],t:["Up close her light is the green of the copper water, and it flickers each time the seam swells. She is afraid of it."]},
  {id:'erik',label:'Erik',r:[515,150,130,200],t:["His palm has left a print in the rock, as if the rock were soft. He is humming along with the singing."]}],
 c:[{t:'Stay with her',to:'e_mountain',set:'named'},
@@ -473,7 +473,7 @@ e_mad:{end:1,title:'Nondum',t:[
 };
 
 const SCN={title:['lane','title'],office:['office','office'],typing:['office','office','scratch'],history:['office','office','page'],teams:['office','office','chime'],call:['office','office','phone'],
-wall:['wall','wall','knock3'],listen:['wall','wall','scratch'],cupboard:['office','office','hatch'],cellar:['cellar','cellar'],ledger:['ledger','cellar','page'],ledger_read:['ledger','cellar'],
+wall:['wall','wall'],listen:['wall','wall','scratch'],cupboard:['office','office','hatch'],cellar:['cellar','cellar'],ledger:['ledger','cellar','page'],ledger_read:['ledger','cellar'],
 tunnel:['tunnel','tunnel'],boat:['boat','boat'],ljustero:['house','house'],kitchen:['notes','house','cry'],notes_read:['notes','house'],jetty:['jetty','shore'],maria_out:['jetty','shore','oar'],maria_wait:['jetty','shore'],island:['island','shore'],hall:['hall','lamps'],fisher:['fisher','hall'],card:['hall','hall','lamp'],chase:['chase','shore','chairs'],
 boathouse:['desk','desk'],estrid:['harbour','shore','oar'],
 drive:['road','drive'],pit:['pit','pit'],mineoffice:['mineoffice','mineoff'],descent:['pool','lift'],tally:['pool','pool'],queen:['queen','queen'],climb_erik:['cellar','cellar'],climb:['cellar','cellar'],
@@ -512,16 +512,16 @@ function hud(){
   warp();
 }
 
-function flinch(){
+function flinch(big,silent){
   $('flash').classList.remove('on');void $('flash').offsetWidth;$('flash').classList.add('on');
   $('bar').classList.remove('flinch');void $('bar').offsetWidth;$('bar').classList.add('flinch');
-  try{Sound.sfx('flinch')}catch(e){}
+  if(!silent)try{Sound.sfx(big?'flinch2':'flinch')}catch(e){}
 }
 // Effects of a choice or a look: d (sanity), truth, item, flag. Pushes notes into out.
-function apply(c,out=notes){
+function apply(c,out=notes,quiet){
   const san0=st.san;
   if(c.d){
-    if(c.d<0){st.san+=c.d;out.push({cls:'loss',t:LOSS[Math.floor(Math.random()*LOSS.length)]});flinch()}
+    if(c.d<0){st.san+=c.d;out.push({cls:'loss',t:LOSS[Math.floor(Math.random()*LOSS.length)]});if(!quiet)flinch(c.d<=-2)}
     else{
       const before=st.san;st.san=Math.min(st.san+c.d,cap());
       out.push({cls:'gain',t:st.san>before?GAIN(st):'It does not help. Not any more.'});
@@ -551,7 +551,7 @@ function showReveal(r,done){
   void fill.offsetWidth;fill.style.transition=lock.style.transition='';
   document.body.classList.add('revealing');
   const wd=document.getElementById('warpd');if(wd)wd.setAttribute('scale',45);
-  flinch();try{Sound.sfx('truth')}catch(e){}
+  flinch(r.sa<r.sb-1);try{Sound.sfx('truth')}catch(e){}
   R.classList.add('on');R.removeAttribute('aria-hidden');
   const T=[],at=(ms,f)=>T.push(setTimeout(f,ms));let ready=false;
   const final=()=>{T.forEach(clearTimeout);h.textContent=name;[rl,rb,rc,rg].forEach(e=>e.classList.add('show'));fill.style.width=pct(r.sa);lock.style.width=(100-r.ca/START.san*100)+'%';ready=true};
@@ -636,7 +636,8 @@ function look(id){
   if(!l)return;
   const first=!st.seen.has(key);st.seen.add(key);
   const out=[];
-  if(first)apply(l,out);
+  if(first)apply(l,out,!!l.scare);
+  if(first&&l.scare){try{Sound.scare(l.scare,()=>flinch(false,true))}catch(e){}}
   if(st.san<=0){go('e_mad');return}
   const ps=out.map(noteP).concat((l.t||[]).map(p=>para(p,true)).filter(Boolean));
   if(l.sfx){try{Sound.sfx(l.sfx)}catch(e){}}
@@ -653,14 +654,18 @@ function renderChoices(){
     const ok=!c.need||st.known.size>=c.need;
     const label=ok?c.t:`${c.t} (you understand ${st.known.size} of the ${c.need} things it would take)`;
     return `<button data-i="${i}" ${ok?'':'disabled'}>${label}</button>`}).join('');
-  ch.querySelectorAll('button').forEach(b=>b.onclick=()=>{try{Sound.start()}catch(e){}const c=s.c[+b.dataset.i];apply(c);go(c.to)});
-  if(s.epi)ch.insertAdjacentHTML('beforeend','<p class="hp">Wear headphones.</p><p class="hp credits">Sounds from freesound.org: InspectorJ, klankbeeld and johanwestling (CC BY 4.0); kinoton, ryansitz, JohnLaVine333, makenoisemusic and klangfabrik (CC0).</p>');
+  ch.querySelectorAll('button').forEach(b=>b.onclick=()=>{try{Sound.start()}catch(e){}const c=s.c[+b.dataset.i];
+    // A truth choice: the sanity cost and the reveal wait until the player has read the scene it opens.
+    if(c.truth&&!st.known.has(c.truth)){const {d,truth,...rest}=c;apply(rest);st.pending={d:d||0,truth}}else apply(c);
+    go(c.to)});
+  if(s.epi)ch.insertAdjacentHTML('beforeend','<p class="hp">Wear headphones.</p><p class="hp credits">Sounds from freesound.org: InspectorJ, klankbeeld, johanwestling and Alex Kingsley (CC BY 4.0); kinoton, ryansitz, JohnLaVine333, makenoisemusic, klangfabrik, Alex_hears_things, shyguy014 and ecfike (CC0).</p>');
 }
 
 function go(id){
   if(st.san<=0){id='e_mad';st.reveal=null}
   if(st.reveal){const r=st.reveal;st.reveal=null;showReveal(r,()=>go(id));return}
   clearTimeout(twTimer);twSkip=null;
+  const pend=st.pending;st.pending=null;
   const s=S[id];st.scene=id;
   if(s.meter)st.meter=true;
   setAct(s.act||st.act);
@@ -679,17 +684,32 @@ function go(id){
     [lk,ch].forEach(e=>{e.style.animation='none';void e.offsetWidth;e.style.animation=''});
     drawLooks();renderChoices();drawHot();
   };
+  // After reading: pause, then the truth lands (sanity cost and full-screen reveal), then the choices.
+  // A scene with a jump scare fires it as the last line lands; a truth reveal waits until it has passed.
+  const finish=delay=>{
+    let wait=1600;
+    if(s.scare&&!st.flags.has('scared:'+id)){st.flags.add('scared:'+id);setTimeout(()=>{try{Sound.scare(s.scare,()=>flinch(false,true))}catch(e){}},delay*1000);wait=s.scare==='rats'?5200:3200}
+    if(!pend){reveal(delay);return}
+    setTimeout(()=>{
+      const san0=st.san,cb=cap();
+      if(pend.d<0)st.san+=pend.d;
+      st.known.add(pend.truth);if(st.san>cap())st.san=cap();
+      if(st.san<=0){go('e_mad');return}
+      const r={k:pend.truth,cb,ca:cap(),sb:san0,sa:st.san,first:!st.capNoted};st.capNoted=true;
+      showReveal(r,()=>{hud();reveal(.2)});
+    },delay*1000+wait);
+  };
   const step=.45;
   if(s.tw&&!st.flags.has('seen:'+id)){
     st.flags.add('seen:'+id);
     const t=$('text');
     t.innerHTML=html(ns.concat(pre),step);
     const holder=document.createElement('div');t.appendChild(holder);
-    setTimeout(()=>typewrite(holder,body,()=>reveal(.2)),ns.length*step*1000+300);
+    setTimeout(()=>typewrite(holder,body,()=>finish(.2)),ns.length*step*1000+300);
   }else{
     const all=ns.concat(pre,body);
     $('text').innerHTML=html(all,step);
-    reveal(all.length*step+.3);
+    finish(all.length*step+.3);
   }
   hud();
   window.scrollTo(0,0);
