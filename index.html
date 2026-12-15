@@ -34,8 +34,13 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Spectral,Geor
 #hot text{font:15px Spectral,serif;fill:#e9e3d3;paint-order:stroke;stroke:#05080a;stroke-width:4px;opacity:0;transition:opacity .25s;pointer-events:none}
 #hot g:hover text{opacity:1}
 #hot.hint rect{animation:hint 2.4s 2}@keyframes hint{40%{stroke:rgba(233,227,211,.45)}}
-#look{margin-top:6px}
-#look p{margin:0 0 14px;opacity:0;animation:in .8s forwards}
+#look{display:none;position:absolute;left:0;right:0;bottom:0;padding:34px 22px 10px;background:linear-gradient(rgba(5,8,10,0),rgba(5,8,10,.93) 34px);font-size:16px;line-height:1.5;cursor:pointer}
+#look.on{display:block}
+#look h3{margin:0 0 6px;font:600 12px/1 Spectral,serif;letter-spacing:.12em;text-transform:uppercase;color:var(--glow)}
+#look p{margin:0 0 8px;opacity:0;animation:in .6s forwards}
+#look p.note{font-style:italic;color:var(--dim);font-size:14px}#look p.note.loss{color:#e58a8f}#look p.note.gain{color:var(--glow)}
+#look .x{position:absolute;right:12px;top:12px;font-size:12px;color:var(--dim)}
+@media (max-width:640px){#look{position:static;background:#0b1114;padding:12px 16px 6px;border-top:1px solid #1d2a2e}}
 #looks{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;opacity:0;animation:in .6s forwards}
 #looks span{width:100%;font-size:14px;color:var(--dim);font-style:italic}
 #looks button{min-height:40px;padding:8px 13px;font-size:15px;border-style:dashed}
@@ -73,7 +78,6 @@ h1{font:400 clamp(36px,7vw,54px)/1.05 "IM Fell English",serif;margin:30px 0 10px
 button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:13px 16px;text-align:left;cursor:pointer;min-height:48px;transition:border-color .2s,background .2s}
 button:hover,button:focus-visible{border-color:var(--glow);background:#16292a;outline:none}
 button:disabled{opacity:.5;cursor:not-allowed;font-style:italic}
-.swap{color:#e58a8f}
 #flash{position:fixed;inset:0;pointer-events:none;background:var(--blood);opacity:0}
 #flash.on{animation:fl .7s}
 .low #text{animation:flick 3.5s infinite}
@@ -97,12 +101,13 @@ button:disabled{opacity:.5;cursor:not-allowed;font-style:italic}
 #reveal .show{opacity:1}
 body.revealing #art{filter:brightness(.55) contrast(1.25)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}#text p,#choices{opacity:1}}
+.hp.endings{opacity:.75;margin-top:.8rem}
 .hp.credits{font-size:.72rem;opacity:.5;margin-top:.4rem;line-height:1.4}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" id="defs" aria-hidden="true"></svg>
-<div class="band" id="band"><div class="artwrap"><svg id="art" viewBox="0 0 800 400" aria-hidden="true"></svg><svg id="hot" viewBox="0 0 800 400" aria-hidden="true"></svg></div><button id="fs" aria-label="Full screen">&#x26F6;</button><button id="mute" aria-label="Mute sound">Mute</button></div>
+<div class="band" id="band"><div class="artwrap"><svg id="art" viewBox="0 0 800 400" aria-hidden="true"></svg><svg id="hot" viewBox="0 0 800 400" aria-hidden="true"></svg><div id="look" aria-live="polite"></div></div><button id="fs" aria-label="Full screen">&#x26F6;</button><button id="mute" aria-label="Mute sound">Mute</button></div>
 <main>
   <div class="hud" id="hud" aria-live="polite">
     <div class="meter">Sanity <div class="bar" id="bar"><i id="san"></i><s id="lock"></s></div></div>
@@ -112,7 +117,6 @@ body.revealing #art{filter:brightness(.55) contrast(1.25)}
   <div id="act" class="act"></div>
   <h1 id="title"></h1>
   <div id="text" tabindex="-1" aria-live="polite"></div>
-  <div id="look" aria-live="polite"></div>
   <div id="looks"></div>
   <div id="choices"></div>
 </main>
@@ -129,15 +133,19 @@ body.revealing #art{filter:brightness(.55) contrast(1.25)}
 // 4. Row to Grisslehamn: alternate two keys to row with one oar while the footsteps close in.
 // Player stats live here, so a character pick can set different starting values later.
 const START={san:10};
-const TRUTH={time:'none of us will live to see it finished',grid:'everything stands in the queue, and the queue never moves',people:'a no is free; the dark is not',ground:'the ground gives nothing without taking someone'};
+const TRUTH={time:'none of us will live to see it finished',grid:'everything waits its turn, and the turn never comes',people:'everything must be built somewhere, and somewhere is always someone\'s',ground:'the ground gives nothing without taking someone'};
 const TRUTHS=4;      // truths in the game, for the knowledge pips
 const CAP_PER=2;     // each truth permanently lowers maximum sanity by this much
 const TW_MS=26;
+// Memory across plays (this browser only): scenes already read, and endings found. Missing storage just means no memory.
+const MEM={seen:new Set(),endings:new Set()};
+try{const m=JSON.parse(localStorage.getItem('gramunke-v4')||'{}');(m.seen||[]).forEach(x=>MEM.seen.add(x));(m.endings||[]).forEach(x=>MEM.endings.add(x))}catch(e){}
+function saveMem(){try{localStorage.setItem('gramunke-v4',JSON.stringify({seen:[...MEM.seen],endings:[...MEM.endings]}))}catch(e){}}
+const ENDINGS=['e_good','e_ontrack','e_deadline','e_partner','e_delete','e_escape','e_mountain','e_mad'];
 const ACTS={1:'Act I: The rats in the walls',2:'Act II: The shadow over Söderarm',3:'Act III: The mines of Falun',4:'Gråmunkegränd, before midnight'};
 // The comfort line. Once the player has learned what is under the ground, it is revealed as its voice.
 const GAIN=s=>s.flags.has('named')?'It helps, a little. Somewhere below, something warm and patient is pleased.':'It helps, a little.';      // typewriter speed, ms per character
 const LOSS=["Something in you gives, a little.","Your hands will not quite settle.","You realize you have been holding your breath.","The edges of the room seem further away than they did.","You count your heartbeats without meaning to."];
-const BUZZ=['synergies','alignment','leverage','stakeholders','impact','scalable','roadmap'];
 
 
 
@@ -161,8 +169,8 @@ typing:{act:1,meter:1,t:[
 "You don't remember writing that sentence. Your hands, you notice, are not quite steady. Is someone else in the document? Who else would be working on a Sunday? Is someone else here?"],
 look:[
  {id:'window',label:'The window',r:[220,6,137,244],t:["Snow on the roofs of Gamla stan, and the spire beyond. On one roof the snow has melted in a perfect square, as if something under it were warm."]},
- {id:'shelf',label:'The bookshelf',r:[428,178,90,108],t:["Twenty years of Polar reports, spines faded from left to right. Every one has the same title in a different font: <i>We will get there.</i>"]},
- {id:'cabinet',label:"Niklas's filing cabinet",r:[0,220,113,180],t:["The bottom drawer holds one folder, labeled in Niklas's hand: <i>2009. Do not reopen.</i> Inside is a single page with a coffee ring and one word, underlined three times: <i>Below.</i>"],d:-1},
+ {id:'shelf',label:'The bookshelf',r:[428,178,90,108],t:["Twenty years of Polar reports, spines faded from left to right. Every one ends with the same sentence, <i>We will get there.</i>"]},
+ {id:'cabinet',label:"Niklas's filing cabinet",r:[0,220,113,180],t:["The bottom drawer holds one folder, labeled in Niklas's hand: <i>2021. Do not reopen.</i> Inside is a single page with a coffee ring and one word, underlined three times: <i>Below.</i>"],d:-1},
  {id:'coffee',label:'The coffee machine',r:[650,175,150,115],t:["Its red light blinks in time with the scratching. The wall behind it is warmer than a wall should be."]}],
 c:[{t:"Open the document's version history",to:'history',d:-1},{t:'Delete the sentence and keep writing',to:'teams'},{t:'Put your headphones on and finish before midnight',to:'e_deadline'}]},
 
@@ -172,7 +180,7 @@ history:{act:1,t:[
 c:[{t:'Close the laptop lid, slowly',to:'teams'}]},
 
 teams:{act:1,t:[
-"Teams chimes. Erik has been <i>Out of office: site visit, Falun</i> since Wednesday. Niklas is <i>Away</i>. Estrid is <i>Away</i>, with a small picture of a ferry.",
+"Teams chimes. Erik has been <i>Out of office: site visit, Falun</i> since Monday. Niklas is <i>Away</i>. Estrid is <i>Away</i>, with a small picture of a ferry.",
 "Only Maria is green. She is out at her family's place on Ljusterö, where the signal comes and goes, and she has written three words and stopped:",
 {q:"Are you still"}],
 c:[{t:'Call Maria',to:'call'},{t:'Close Teams',to:'wall'}]},
@@ -213,7 +221,7 @@ c:[{t:'Read every entry, to the last page',to:'ledger_read',d:-2,truth:'time'},{
 
 ledger_read:{act:1,tw:1,t:[
 "You read until the candle gutters. Beside every entry is the name of the brother who began the work, and every name is crossed through. Next to each crossed-out name, in a different hand, the entry's number is written again.",
-"You look up. The rats in the front row are sitting very straight. The iron ring in the nearest one's ear is stamped 112. Entry 112 is a harbor wall, begun in 1489. It was never finished. He is still waiting to see it done. He is very patient.",
+"You look up. The rats in the front row are sitting very straight. The iron ring in the nearest one's ear is stamped 112. Entry 112 is a harbor wall, begun in 1489. He is still waiting to see it finished. He is very patient.",
 "The last pages are in a modern hand: every power line, every plant, every permit in your chapter 4. The muscles and sinews of Sweden's transition, waiting to be finished. On the very last line is a new entry, in your own handwriting. <i>Chapter 4. Begun tonight.</i> ",
 "In the front row, between two of the brothers, there is an empty space. It is about your size.",
 "Behind you, the rats get up."],scare:'rats',
@@ -232,7 +240,7 @@ c:[{t:'Rest in the cabin',to:'ljustero',d:1},{t:'Stay at the bow and watch the w
 
 ljustero:{act:2,t:[
 "Near midnight the boat slows at a jetty on Ljusterö. Up the slope stands Maria's family house, red, with white corners. Every window is dark, and the door is unlocked.",
-"A boat at night shows red to port, green to starboard and white at the masthead. Looking back from the shore, you see that this one shows three green lights at the bow and nothing else. This is the boat Maria saw."],
+"A boat at night shows red to port, green to starboard and white at the masthead. Looking back from the shore, you see that this one shows three green lights at the bow and nothing else."],
 c:[{t:'Go inside',to:'kitchen'}]},
 
 kitchen:{act:2,t:[
@@ -253,11 +261,11 @@ c:[{t:'Run down to the jetty',to:'jetty'}]},
 jetty:{act:2,t:[
 "Bolted to the planks of the jetty is a red ticket machine, the kind at a pharmacy, and above it a display: <i>Now serving: 2011.</i> It has been 2011 for a very long time.",
 "Out in the water stands a line of people, waist-deep, one behind the other, as far out as the dark lets you see. They are perfectly still, and they face east. Each holds a paper ticket.",
-{k:'grid',t:"You know every one of them. They are on Maria's list, in order, person for person."},
-"At the back of the line, closest to shore and only knee-deep, stands Maria. Her laptop bag is on the planks beside the machine. She looks round at you, calm and very tired.",
+{k:'grid',t:"They are all on Maria's list, in order."},
+"At the back of the line, closest to shore and only knee-deep, stands Maria. Her laptop bag is on the planks beside the machine. She turns to look at you, calm and very tired.",
 {q:"“It's all real,” she says. “Every number matches. I just had to check.” She holds up her hand to show you the ticket. “I can't let go of it.”"}],
 look:[
- {id:'machine',label:'The ticket machine',r:[148,42,86,170],t:["The roll of tickets inside is warm. The display is cracked, and only its last digit still lights. It has not changed in a very long time."]},
+ {id:'machine',label:'The ticket machine',r:[148,42,86,170],t:["The roll of tickets inside is warm. The display is cracked, and still lit."]},
  {id:'nearest',label:'The nearest in line',r:[465,145,62,138],t:["A woman in a hooded coat, with a lanyard from a wind company that no longer exists. Her ticket says 2011. Her face has gone soft, like something left too long in water, and she is still waiting politely for her turn."],d:-1},
  {id:'far',label:'The far end of the line',r:[300,118,95,60],t:["The figures are older the further out they stand. The oldest are no longer the shape of people."]}],
 c:[{t:'Wade in and pull her out',to:'maria_out',d:-2,set:'maria'},{t:'Promise her you will come back for her',to:'maria_wait'}]},
@@ -266,19 +274,19 @@ maria_out:{act:2,tw:1,t:[
 "The water is warm, like a bath someone has just left. Her fingers will not open, so you fold your hand over hers and pull, and the ticket tears in half.",
 "She gasps, and is herself again, shaking and furious with embarrassment.",
 {q:"“Sorry. That was stupid. I knew it was stupid.” She picks up her bag. “Go. I'll drive in to the office. Somebody has to finish the tables for chapter 4.”"},
-"As you walk back along the jetty, the machine clicks and prints a ticket. It is for you. You put it in your pocket."],
+"As you walk back along the jetty, the machine clicks and prints a ticket."],
 c:[{t:'Back to the boat',to:'island'}]},
 
 maria_wait:{act:2,t:[
 "She nods, as if this were a perfectly reasonable thing to agree in a meeting, and turns back to face east.",
-"As you walk back along the jetty, the machine clicks and prints a ticket. It is for you. You put it in your pocket."],
+"As you walk back along the jetty, the machine clicks and prints a ticket."],
 c:[{t:'Back to the boat',to:'island'}]},
 
 island:{act:2,t:[
 "At dawn the boat leaves you on the outermost island facing Söderarm. It is nine in the morning and still dark, and nothing on the island is lit. Not the houses, not the harbor, not the single road.",
 "The ferry is frozen into the harbor ice. The shop has a handwritten sign in the window: <i>Closed until further notice.</i> A laminated notice is cable-tied to the jetty:",
 {q:"Public consultation, 10:00, village hall."},
-"The villagers are already walking up the road in their winter coats, without torches, as if they have long since learned to do without light."],
+"The villagers are already walking up the road in their winter coats, without torches."],
 look:[
  {id:'shop',label:'The shop window',t:["Behind the sign hangs a row of old notices, yellowed and curling, one for every proposal the island has turned down. <i>Wind farm: rejected 2016. Grid line: appealed. Harbor lights: postponed. Ferry heating: rejected.</i> The newest is from last week."]},
  {id:'lights',label:'The streetlights',t:["There are streetlights along the road, but they were never connected. Their cables end in the snow."]},
@@ -286,31 +294,31 @@ look:[
 c:[{t:'Follow them to the hall',to:'hall'}]},
 
 hall:{act:2,t:[
-"The village hall is unheated. The villagers sit in rows in their coats, and their breath steams in the light of six lamps hanging from the ceiling, one above each row. At the front stands the facilitator. She is the only warm thing in the room. A faint shimmer of heat rises from her shoulders, and she smells of a petrol station in August.",
+"The village hall is unheated. The villagers sit in rows in their coats, and their breath steams in the light of six lamps hanging from the ceiling, one above each row. At the front stands the facilitator. She is in shirtsleeves. A faint shimmer of heat rises from her shoulders, and she smells of a petrol station in August.",
 "She clicks to the first slide: the Söderarm wind farm.",
-"In the front row, an old woman stands up. “No,” she says, quite pleasantly, and sits down again.",
-"The lamp above her row goes out. She sits in the dark. After a moment, frost begins to form on the shoulders of her coat, and on her eyelashes. She does not seem to mind.",
-"The facilitator smiles and clicks. Slide two: the cable to the mainland. A man in the second row stands. “No.” His lamp goes out. Slide three: one streetlight on the harbor road. “No.” Slide four: heating for the school. A father with two small children beside him hesitates for a long time, and then says it too. His lamp goes out, and his children's breath stops steaming.",
-"Two lamps are left: one above the back row, and one above you.",
-"In the back row, under the last lamp, an old fisherman has his hand raised. He has had it raised since you came in. Nobody calls on him."],
+"In the front row, an old woman stands up. “We all want the wind farm, of course,” she says, quite pleasantly. “Just not here.” She sits down again.",
+"The lamp above her row goes out. After a moment, frost begins to form on the shoulders of her coat, and on her eyelashes. Her smile does not break.",
+"The facilitator smiles and clicks. Slide two: the cable to the mainland. A man in the second row stands. “No.” His lamp goes out. Slide three: one streetlight on the harbor road. “No.” Slide four: heating for the school. A father with two small children beside him looks down at them for a long time. “We have to think of the children,” he says. His lamp goes out, and his children's breath stops steaming.",
+"Now only the back row and your seat are lit.",
+"In the back row, under the last lamp, an old fisherman has his hand raised. His arm is shaking from holding it up. Nobody calls on him."],
 look:[
- {id:'lamps',label:'The lamps',r:[172,18,462,100],t:["Each hangs from a frayed cord. Above each one, scratched into the ceiling beam, is a tally of the times it has been lit. The tallies stop years ago."]},
+ {id:'lamps',label:'The lamps',r:[172,18,462,100],t:["Each hangs from a frayed cord."]},
  {id:'woman',label:'The old woman',r:[40,180,170,130],t:["The frost has reached her lips. She is still smiling. In her lap is a small red card with a single word on it: <i>NO</i>."],d:-1},
  {id:'fac',label:'The facilitator',r:[384,148,44,122],t:["Every time a lamp goes out, the heat around her grows a little, and she seems a little more solid."]}],
 c:[{t:'Go to the back and ask the fisherman what he wants to say',to:'fisher',d:-2,truth:'people'},{t:'Slip out while the lights are still on',to:'chase'},{t:'Stand up and say no with them',to:'card',d:1,set:'card'}]},
 
 fisher:{act:2,tw:1,t:[
 "He speaks quietly, so the room will not hear. He would say yes. He has wanted to say yes for years: to the wind farm, the cable, the light on the harbor road. He has only ever wanted someone to ask him the right questions first. Where the cable comes ashore. Who gets the work. What the island gets back.",
-"Nobody asks those questions here, he says. They only ask yes or no, and no is always free. It costs the one who says it nothing on the day. The bill comes later, in the dark, and it comes to everyone.",
+"Nobody asks those questions here, he says. They only ask yes or no, and no is always easier. The bill comes later, in the dark, and it comes for everyone.",
 {q:"“They'll say no to the last lamp too,” he says. “And then they'll sit in the dark and wonder who did this to them.”"},
-"The facilitator is standing beside you. She holds out a small red card. <i>NO</i>.",
+"The facilitator is standing beside you. You feel the heat off her skin on your cheek. She holds out a small red card. <i>NO</i>.",
 {q:"“And from the consultant,” she says warmly. “We'd so value an independent view.”"}],
 c:[{t:'Take the card',to:'card',d:1,set:'card'},{t:'Refuse it and walk out',to:'chase'}]},
 
 card:{act:2,t:[
 "You hear yourself say it. “No.” It is very easy.",
 "The lamp above you goes out, and you sit in the dark while the cold settles on your shoulders, gently, like a coat someone has put on you. It does not feel like anything at all.",
-"The facilitator thanks you warmly for your contribution. When the meeting ends, the villagers part politely to let you through, and you walk out into the dark island toward the only light left on it, a lamp in a boathouse."],
+"The facilitator thanks you warmly for your contribution. When the meeting ends, the villagers part politely to let you through, and you walk out across the dark island toward the only light left on it, a lamp in a boathouse."],
 c:[{t:'Walk to the boathouse',to:'boathouse'}]},
 
 chase:{act:2,t:[
@@ -321,51 +329,51 @@ c:[{t:'Run for the light',to:'boathouse'}]},
 
 boathouse:{act:2,t:[
 "In the boathouse is a rowboat with one oar, and a desk with a lamp and a laptop that is somehow online.",
-"On the screen is the village's appeal against the Söderarm wind farm, open in a shared document. It is fluent and confident, and it needs the signature of an independent consultant by midnight. There is no independent consultant left on the island.",
+"On the screen is the village's appeal against the Söderarm wind farm, open in a shared document. It is fluent and confident, and it needs the signature of an independent consultant by midnight. Your name is already typed under the signature line.",
 "Outside the window, the villagers stand in the dark in a patient line, each holding a small red card.",
-s=>s.known.size?"You know what it leaves out.":"It reads well. You cannot say what is wrong with it."],
+s=>s.known.size?"You have seen this before. It is the red card from the village hall, written out over three pages with footnotes. Behind the villagers in the window, nothing on the island is lit.":"It reads well. You see no reason not to sign."],
 c:[{t:'Sign the appeal',to:'e_partner'},{t:'Delete the document',to:'e_delete'},{t:'Close the laptop, take the lamp and the rowboat',to:'estrid'}]},
 
 estrid:{act:2,t:[
 "You row with one oar, in circles at first, and then in larger circles. After an hour an engine putters out of the fog. It is an old wooden boat with a wheelhouse the size of a phone box, and at the wheel, in a knitted hat, is Estrid.",
 "She looks at you, at the oar, and at the island behind you. “You've been to a public consultation,” she says. It is not a question. She hands you a thermos of coffee.",
-"“I saw the meeting invite,” she says. “Söderarm, no end time. Nobody books a meeting with no end time unless something is wrong.” The boat is her father's. She has kept it running for twelve summers out of stubbornness, and this is the first time it has been useful in December.",
+"“I saw the meeting invite,” she says. “Söderarm, no end time. I thought you might need a lift.” The boat is her father's.",
 "In Grisslehamn she ties up beside the Åland ferry, and her phone rings. It is Erik."],
 c:[{t:'Drink the coffee and stay in Grisslehamn',to:'e_escape',d:1},{t:'Take the phone',to:'drive'}]},
 
 drive:{act:3,t:[
-"Erik sounds happy, and very tired. “Three days on the site visit,” he says. “You have to see what's down here. The copper. It's beautiful. It goes all the way down.” Behind his voice, very faintly, someone is singing.",
-"Estrid drives you west through Uppland in her old Volvo, with the heater on full and the wipers losing to the snow. For a long time she says nothing. Then: “He said that on Wednesday too. Exactly that.”",
-"The radio finds only one station. A man is reading oil prices in a calm voice, day by day, going backward through the years."],
+"Erik sounds happy, and very tired. “Two days on the site visit,” he says. “You have to see what's down here. The copper. It's beautiful. It goes all the way down.” Behind his voice, very faintly, someone is singing.",
+"Estrid drives you west through Uppland in her old Volvo, with the heater on full and the wipers losing to the snow. For a long time she says nothing. Then: “He said that on Monday too. Exactly that.”",
+"The radio finds only one station. A man is reading the copper price in a calm voice. When he finishes, he starts again."],
 c:[{t:'Drive on',to:'pit'}]},
 
 pit:{act:3,t:[
-"Falun at dawn. The Great Pit opens beside the road, ninety-five meters deep and wider than the town square. It formed on Midsummer's Eve in 1687, when the mountain fell in on its own tunnels. Nobody died, because it was a holiday.",
-"Every red house you have seen tonight, Maria's on Ljusterö and the village hall at Söderarm, was painted with red that came out of this hole.",
+"Falun at dawn. The Great Pit opens beside the road, ninety-five meters deep and wider than the town square. It formed on Midsummer's Eve in 1687, when four hundred years of tunnels collapsed at once. Nobody died. It was a holiday.",
+"The walls of the pit are the same red as Maria's house. The same red as the village hall at Söderarm.",
 "In the window of the mine office, a lamp is on. Erik waves."],
 c:[{t:'Go in',to:'mineoffice'}]},
 
 mineoffice:{act:3,t:[
-"Erik has not showered nor shaved in three days and is in excellent spirits. The table is covered in core samples, and he talks about the ore the way he talks about a client he likes.",
+"Erik has not showered nor shaved in a week and is in excellent spirits. The table is covered in core samples, and he talks about the ore the way he talks about a client he likes.",
 {q:"“It wants to be useful,” he says. “That's the thing nobody understands. It wants to be part of the plan.”"}],
 look:[
- {id:'cores',label:'The core samples',r:[30,240,300,147],t:["Each is labeled with a depth and a year, and the deeper they go, the older the years, until the labels are in a handwriting that is not Erik's."]},
- {id:'notebook',label:"Erik's notebook",r:[330,303,190,75],t:["The tonnes of copper the plan needs each year to 2045, drawn as a line that climbs off the top of the page and continues on the table."]},
- {id:'map',label:'The mine map',r:[68,15,235,214],t:["The shafts go deeper than the mountain is tall."],d:-1},
+ {id:'cores',label:'The core samples',r:[30,240,300,147],t:["Each is labeled with a depth and a year, hundreds of samples covering centuries of exploitation."]},
+ {id:'notebook',label:"Erik's notebook",r:[330,303,190,75],t:["The tonnes of copper Sweden's national climate action plan needs each year to 2045, drawn as a line that runs off the top of the chart. Someone has taped a second sheet above it, then a third."]},
+ {id:'map',label:'The mine map',r:[68,15,235,214],t:["On the shaft map, the deepest level is marked 600 meters. Below it, in pencil, someone has drawn three more."],d:-1},
  {id:'paper',label:'A framed newspaper from 1719',r:[326,68,70,124],t:["Miners have found a young man in the copper water, perfectly preserved, dead since 1677. An old woman came to look at him and knew him at once. They had been engaged to marry."]}],
 c:[{t:'Go down with Erik',to:'descent'}]},
 
 descent:{act:3,t:[
-"The lift is an iron cage that smells of oil and wet stone. The timber in the walls is black with age. It grows warmer the deeper you go, which is wrong, and Erik hums along with the singing, which is worse.",
-"At the bottom is a pool of copper water, blue-green and clear as glass. In it lies a young man in a miner's leather apron. His eyes are closed and his face is calm, as if he has only just lain down. He has been there since 1677.",
-"In his hand is a tally stick, notched from end to end."],
-c:[{t:'Take the tally stick and read it',to:'tally',d:-2,truth:'ground'},{t:'Leave him in peace',to:'queen'},{t:'Tell yourself the metal will be found somewhere',to:'queen',d:1}]},
+"The lift is an iron cage that smells of oil and wet stone. The timber in the walls is black with age. From below comes the faint singing you heard behind Erik's voice on the phone. Erik hums along, a beat ahead of it.",
+"At the bottom is a pool of copper water, blue-green and clear as glass. In it lies a young man in a miner's leather apron. His eyes are closed and his face is calm. “Mats,” Erik says softly, as if introducing a colleague. “He went down in 1677.”",
+"In his hand is a wooden stick, cut with notches the way miners once counted loads. The notches cover it almost to the end."],
+c:[{t:'Take the tally stick and read it',to:'tally',d:-2,truth:'ground'},{t:'Leave him in peace',to:'queen'},{t:'Tell yourself someone else will dig it',to:'queen',d:1}]},
 
 tally:{act:3,tw:1,t:[
-"The notches are not years. Beside each one, cut very small, is a name.",
-"<i>Mats Israelsson</i>, the notch just above his hand. He was the price of a seam, in 1677. Before him are hundreds of names, and after him hundreds more, down to the newest, cut so recently that the wood is still pale.",
-"The mountain has never given its copper for nothing. It took someone for every seam. The plan in Erik's notebook needs this mountain many times over, and others like it, all at once.",
-"At the end of the stick, there is still room."],
+"Beside each notch, cut very small, is a miner's name.",
+"<i>Mats Israelsson</i>, the notch just above his hand. He was the price of a seam, in 1677. Before him are hundreds of names, and after him hundreds more.",
+"You think of the copper chart on Erik's table. It needs dozens of new mines like this one, and each of them will keep its own stick of names.",
+"The last notch is freshly cut, the wood still pale. There is no name beside it."],
 c:[{t:'Go on, into the light',to:'queen'}]},
 
 queen:{act:3,tw:1,t:[
@@ -374,14 +382,14 @@ queen:{act:3,tw:1,t:[
 "Below the crystal, where the floor of the gallery cracks open, there is something else: a seam of black, glistening rock, running down out of sight. Warm air rises from it, slow as sleep, and it smells of a petrol station in August. Every few seconds the whole seam swells very slightly, and settles.",
 "Scratched into the rock beside it, in the same hand as the pillar in the cellar, is one word: <i>NONDUM.</i>",
 "The queen does not look at it. When she speaks, she keeps her voice low, as if not to wake something.",
-{q:"“The mountain needs someone for this seam,” she says. “It can be you. Stay, and I will give you every metal your plan will ever need, and you will never have to count again. Or leave, and it keeps the one already here.”"},
+{q:"“The mountain needs someone for this seam,” she says. “It can be you. Stay, and I will give you every tonne of copper the transition needs, and yours will be the last name on the stick. Or leave, and it keeps the one already here.”"},
 "She looks at Erik.",
-{k:'time',t:"You can see how long Erik has been down here. It is longer than three days."},
+{k:'time',t:"You can see how long Erik has been down here. It is longer than two days, two weeks, or two months."},
 {k:'ground',t:"You know what she is offering. One more name on the stick."}],
 look:[
- {id:'seam',label:'The black seam',r:[262,282,200,112],scare:'bigbreath',t:["You hold your hand over the crack. It is the same warmth that breathed out of the archway in the cellar, and out of the wall behind the coffee machine at Gråmunkegränd. It has been under everything, all night."],d:-1},
- {id:'queen',label:'The queen',r:[350,95,80,178],t:["Up close her light is the green of the copper water, and it flickers each time the seam swells. She is afraid of it."]},
- {id:'erik',label:'Erik',r:[515,150,130,200],t:["His palm has left a print in the rock, as if the rock were soft. He is humming along with the singing."]}],
+ {id:'seam',label:'The black seam',r:[262,282,200,112],scare:'bigbreath',t:["You hold your hand over the crack. It is the same warmth that breathed out of the archway in the cellar, and out of the wall behind the coffee machine at Gråmunkegränd. It smells the same, of a petrol station in August."],d:-1},
+ {id:'queen',label:'The queen',r:[350,95,80,178],t:["Up close her light is the green of the copper water, and it flickers each time the seam swells. Each time, she flinches."]},
+ {id:'erik',label:'Erik',r:[515,150,130,200],t:["His hand has sunk into the rock up to the wrist. He is humming along with the singing."]}],
 c:[{t:'Stay with her',to:'e_mountain',set:'named'},
    {t:'Tell Erik about the empty space in the cellar',to:'climb_erik',know:'time',set:'named'},
    {t:"Take Erik's hand and climb",to:'climb_erik',d:-1,set:'named'},
@@ -389,42 +397,42 @@ c:[{t:'Stay with her',to:'e_mountain',set:'named'},
 
 climb_erik:{act:3,t:[
 "Erik looks up at you for a long moment. Then he stands, brushes the green dust from his knees, and comes with you.",
-"The lift rises for longer than it went down. When the doors open, you are in the cellar under Gråmunkegränd. The rats move aside to let you pass. On the lectern the ledger lies open, and the newest line is in your own handwriting."],
+"The lift rises. The doors open onto the cellar under Gråmunkegränd, hundreds of kilometers from Falun. The rats move aside to let you pass. On the lectern the ledger lies open, and the newest entry is dated today, in Erik's handwriting: Falun."],
 c:[{t:'Climb the stairs',to:'desk',set:'erik'}]},
 
 climb:{act:3,t:[
 "Erik does not look up. The singing follows you into the lift, and behind it, very faintly, the sound of a knife cutting a notch in wood.",
-"The lift rises for longer than it went down. When the doors open, you are in the cellar under Gråmunkegränd. The rats move aside to let you pass. On the lectern the ledger lies open, and the newest line is in your own handwriting."],
+"The lift rises. The doors open onto the cellar under Gråmunkegränd, hundreds of kilometers from Falun. The rats move aside to let you pass. On the lectern the ledger lies open, and the newest entry is dated today, in Erik's handwriting: Falun."],
 c:[{t:'Climb the stairs',to:'desk'}]},
 
 desk:{act:4,t:[
-"23:20. You are back at your desk, and you cannot say how. The coffee machine is cold. The wall is only a wall. Through the window the snow lies even across every roof, and the melted square is gone.",
+"23:20. You are back at your desk, still in your coat. The coffee machine is cold. The wall is only a wall. Through the window the snow lies even across every roof, and the melted square is gone.",
 {flag:'erik',t:"Erik is asleep on the sofa by the printer, still in his hard hat."},
-s=>s.flags.has('erik')?null:"On Teams, Erik is still <i>Out of office</i>. It no longer has an end date.",
+s=>s.flags.has('erik')?null:"On Teams, Erik's picture has gone gray. Under his name it says <i>On secondment: Stora Kopparberget</i>.",
 {flag:'maria',t:"Maria is at the long table with her laptop, the cuffs of her jeans still dark with seawater. The tables for chapter 4 are done."},
 s=>s.flags.has('maria')?null:"Teams chimes. It is Maria: <i>Still in the queue. They say it's moving.</i>",
-"In your pocket is the ticket from the jetty. You had forgotten it. The number on it is 2047.",
+"In your pocket is the ticket from the jetty. You still have your place in line.",
 {flag:'card',t:"Next to it is a small red card with one word on it: <i>NO</i>."},
-"The Key message box is empty again, with ninety words to fill and forty minutes to fill them.",
-{k:'ground',t:"Under your fingernails there is a fine green dust, the color of copper water."}],
+"The Key message box is empty again, with ninety words to fill and forty minutes left.",
+{k:'ground',t:"Under your fingernails there is a fine dust, the blue-green of the pool where the miner lay."}],
 c:[{t:'Start typing',to:'niklas'}]},
 
 niklas:{act:4,t:[
-"The door downstairs bangs, and boots come up the stairs, stamping off snow. Niklas comes in smelling of glögg and cold air, still wearing the paper Lucia crown someone put on him at the bar.",
-s=>s.items.has('key')?"He sees your face. He sees the cellar key on your desk, and for a moment he stops being cheerful.":"He sees your face, and the plaster dust on your sleeves, and for a moment he stops being cheerful.",
-"“So you went down,” he says. “I went down once, in 2009. I wrote a very optimistic report the next morning, and I've never been sure whether I wrote it or something else did.” He takes off the crown and sits in the chair opposite you, the one clients sit in.",
+"The door downstairs bangs, and boots come up the stairs, stamping off snow. Niklas comes in smelling of glögg and cold air, still wearing the tinsel someone hung around his neck at the bar.",
+s=>s.items.has('key')?"He sees your face. He sees the cellar key on your desk, and for a moment the grin drops from his face, and he quietly shuts the door behind him.":"He sees your face, and the plaster dust on your sleeves, and for a moment the grin drops from his face, and he quietly shuts the door behind him.",
+"“So you went down,” he says. “I went down once, in 2021. I wrote a very optimistic report the next morning, and I've never been sure whether I wrote it or something else did.” He takes off the tinsel and sits in the chair opposite you.",
 {flag:'maria',t:"Maria pulls up a chair beside him with her laptop open."},
-{q:"“Right,” he says. “Pre-mortem. It's 2045 and the plan has failed. Tell me why.”"},
-"This is how Niklas runs every workshop: you imagine the failure first, so you can see it while there is still time. Tonight you have already been to the failure. You have walked through it."],
+{q:"“Right,” he says, and turns your screen so he can read the draft. “Before this goes in, let's stress test it properly. Pre-mortem. It's 2045 and the plan has failed. Tell me why.”"},
+"He uncaps a marker and waits. You do not have to imagine."],
 c:[{t:'Answer him honestly',to:'premortem'},{t:'Say it went fine and you just need to finish',to:'whisper'}]},
 
 premortem:{act:4,tw:1,t:[
 s=>s.known.size?"You tell him.":"You open your mouth, and find you have nothing to tell him. You saw it all, and understood none of it.",
-{k:'time',t:"“It failed because the work takes longer than a working life, and no one is willing to sacrifice for a future they won't see.”"},
-{k:'grid',t:"“It failed because everything stood in the queue, and the queue never moved. Progress froze, and so did we.”"},
-{k:'people',t:"“It failed because every no was free, and the dark came to everyone.”"},
-{k:'ground',t:"“It failed because we forgot that the ground takes someone for everything it gives.”"},
-s=>s.known.size>=3?"Niklas listens without interrupting, which he has never done before. When you finish, he nods slowly. “Then write that,” he says. “Write what it takes. Not that we'll get there. What it takes to get there, and what it costs, and who has to agree.”":"Niklas waits. Then he says, gently, “You don't know enough yet. Neither did I.”"],
+{k:'time',t:"“It failed because the work takes longer than a single lifetime, and no one is willing to sacrifice for a future they won't see.”"},
+{k:'grid',t:"“It failed because we all waited our turn, and it never came.”"},
+{k:'people',t:"“It failed because no one was willing to watch progress being made.”"},
+{k:'ground',t:"“It failed because we kept taking from the ground, and the ground came to collect.”"},
+s=>s.known.size>=3?"Niklas listens without interrupting. When you finish, he nods slowly. “Then write that,” he says. “Write what it takes. Don't promise that we'll hit net zero by 2045. Say what it costs, and who has to pay.”":"Niklas waits. Then he says, gently, “You don't know enough yet. Neither did I.”"],
 c:[{t:'Write the honest key message',to:'e_good',need:3},{t:'Write that Sweden is on track',to:'whisper'}]},
 
 whisper:{act:4,t:[
@@ -437,7 +445,7 @@ e_good:{act:4,end:1,title:'What it will take',t:[
 "You write ninety honest words and submit at 23:58.",
 "Niklas reads them over your shoulder and says nothing for a long time. Then: “Good. They'll hate it.”",
 "Under the floor, very faintly, something turns over in its sleep, displeased. The rats are quiet.",
-"For the first time in five hundred years, the newest line in the ledger has a date in the first column that might be reached."]},
+"Down in the cellar, beside Chapter 4, someone has written a year in the last column."]},
 
 e_ontrack:{act:4,end:1,title:'We will get there',t:[
 "You write that Sweden is on track. The commission thanks you warmly.",
@@ -450,26 +458,26 @@ e_deadline:{act:1,end:1,title:'Submitted on time',t:[
 
 e_partner:{act:2,end:1,title:'Partner terms',t:[
 "You sign. Outside, the villagers raise their red cards in silence, which is how they applaud.",
-"The appeal succeeds. You are a partner now, in something very old, and every winter the island is a little darker."]},
+"The appeal succeeds. You are a partner now, in something very old. Every winter the island grows a little darker."]},
 
 e_delete:{act:2,end:1,title:'Restored from version history',t:[
 "You delete it. The page goes white.",
 "A second later it reappears, <i>restored from version history</i> by an editor whose name is a run of Latin.",
-"The villagers come in out of the water."]},
+"The villagers come in out of the dark."]},
 
 e_escape:{act:2,end:1,title:'The long way home',t:[
 "You stay with Estrid, and take the morning ferry home. You miss the deadline.",
-"The chapter is submitted late by someone else, and it says we will get there."]},
+"The chapter is submitted late by someone else, and it says we will get there. Like all our reports do."]},
 
 e_mountain:{act:3,end:1,title:'The mountain',t:[
 "You stay.",
-"In 1719, or perhaps in 2045, miners find a consultant in the copper water, perfectly preserved, with a laptop.",
-"Nobody comes to identify you, because everyone who knew you is still waiting."]},
+"In 1719, or perhaps in 2045, miners find a consultant in the copper water, perfectly preserved.",
+"In the mine archive, the newest notch on the tally stick has a name beside it now, cut very small. It is yours."]},
 
 e_mad:{end:1,title:'Nondum',t:[
-"You sit down in the cellar among the rats.",
-"You start counting.",
-"You are still counting."]}
+"You go back down to the cellar.",
+"The space in the front row is still there. You sit down in it, and face the lectern with the others.",
+"You are still waiting."]}
 };
 
 const SCN={title:['lane','title'],office:['office','office'],typing:['office','office','scratch'],history:['office','office','page'],teams:['office','office','chime'],call:['office','office','phone'],
@@ -538,7 +546,7 @@ function apply(c,out=notes,quiet){
 }
 
 // The truth moment: the game stops on a full-screen page until the player clicks.
-const ECHO={time:'A space has been kept for you in the rows.',grid:'Now serving: 2011.',people:'They only ask yes or no, and no is always free.',ground:'At the end of the stick, there is still room.'};
+const ECHO={time:'A space has been kept for you in the rows.',grid:'Now serving: 2011.',people:'Just not here.',ground:'At the end of the stick, there is still room.'};
 let revealKey=null;
 function showReveal(r,done){
   const R=$('reveal'),h=R.querySelector('h2'),rl=R.querySelector('.rl'),rb=R.querySelector('.rbar'),rc=R.querySelector('.rc'),rg=R.querySelector('.rgo');
@@ -566,20 +574,13 @@ function showReveal(r,done){
 }
 document.addEventListener('keydown',e=>{if(revealKey&&(e.key===' '||e.key==='Enter')){e.preventDefault();e.stopImmediatePropagation();revealKey()}},true);
 
-function unreliable(p){
-  if(st.san>=4||p.includes('<')||Math.random()>.4)return p;
-  const w=p.split(' ');const idx=w.map((x,i)=>/^[a-z]{6,}$/.test(x)?i:-1).filter(i=>i>=0);
-  if(!idx.length)return p;
-  const i=idx[Math.floor(Math.random()*idx.length)];
-  w[i]=`<span class="swap">${BUZZ[Math.floor(Math.random()*BUZZ.length)]}</span>`;return w.join(' ');
-}
 
 // A text item is a string, {q:quote}, {k:truth, t:sight line shown only if that truth is known},
 // {item:x,t:...} shown only with that item, or a function of state returning one of these.
 function para(p,noSwap){
   if(typeof p==='function')p=p(st);
   if(!p)return null;
-  if(typeof p==='string')return{cls:'',h:noSwap?p:unreliable(p)};
+  if(typeof p==='string')return{cls:'',h:p};
   if(p.q)return{cls:'q',h:p.q};
   if(p.k)return st.known.has(p.k)?{cls:'sight',h:p.t}:null;
   if(p.item)return st.items.has(p.item)?{cls:'',h:p.t}:null;
@@ -641,9 +642,10 @@ function look(id){
   if(st.san<=0){go('e_mad');return}
   const ps=out.map(noteP).concat((l.t||[]).map(p=>para(p,true)).filter(Boolean));
   if(l.sfx){try{Sound.sfx(l.sfx)}catch(e){}}
-  $('look').innerHTML=html(ps,.35);
+  const lk=$('look');lk.innerHTML=`<h3>${l.label}</h3>`+html(ps,.3)+'<span class="x">close</span>';lk.classList.add('on');lk.onclick=()=>{lk.classList.remove('on');$('hot').querySelectorAll('g.f').forEach(g=>g.classList.remove('f'))};
   drawHot();drawLooks();renderChoices();hud();
-  $('look').scrollIntoView({behavior:'smooth',block:'nearest'});
+  const hg=$('hot').querySelector(`g[data-id="${id}"]`);if(hg)hg.classList.add('f');
+  $('band').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
 function renderChoices(){
@@ -658,6 +660,12 @@ function renderChoices(){
     // A truth choice: the sanity cost and the reveal wait until the player has read the scene it opens.
     if(c.truth&&!st.known.has(c.truth)){const {d,truth,...rest}=c;apply(rest);st.pending={d:d||0,truth}}else apply(c);
     go(c.to)});
+  if(s.epi&&MEM.endings.size){
+    ch.insertAdjacentHTML('beforeend','<button data-start="boat">Start at Act II: the archipelago</button><button data-start="drive">Start at Act III: the mountain</button>');
+    ch.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{try{Sound.start()}catch(e){}st.meter=true;go(b.dataset.start)});
+    const found=ENDINGS.filter(e=>MEM.endings.has(e)).map(e=>S[e].title);
+    ch.insertAdjacentHTML('beforeend',`<p class="hp endings">Endings found: ${found.length} of ${ENDINGS.length}. ${found.join(', ')}.</p>`);
+  }
   if(s.epi)ch.insertAdjacentHTML('beforeend','<p class="hp">Wear headphones.</p><p class="hp credits">Sounds from freesound.org: InspectorJ, klankbeeld, johanwestling and Alex Kingsley (CC BY 4.0); kinoton, ryansitz, JohnLaVine333, makenoisemusic, klangfabrik, Alex_hears_things, shyguy014 and ecfike (CC0).</p>');
 }
 
@@ -677,7 +685,7 @@ function go(id){
   const pre=s.epi?[{cls:'epi',h:'“The most merciful thing in the world, I think, is the inability of the human mind to correlate all its contents.”'},{cls:'who',h:'H.P. Lovecraft, The Call of Cthulhu, 1928'}]:[];
   const body=(s.t||[]).map(p=>para(p,s.end||s.noSwap||s.tw)).filter(Boolean);
   if(s.look&&!st.flags.has('lookExplained')){st.flags.add('lookExplained');body.push({cls:'note',h:'Some places are worth a closer look. Point at the picture, or use the buttons below. Looking can cost you, too.'})}
-  $('look').innerHTML='';$('looks').innerHTML='';$('choices').innerHTML='';
+  $('look').innerHTML='';$('look').classList.remove('on');$('looks').innerHTML='';$('choices').innerHTML='';
   const ch=$('choices'),lk=$('looks');
   const reveal=delay=>{
     lk.style.animationDelay=ch.style.animationDelay=delay+'s';
@@ -699,8 +707,12 @@ function go(id){
       showReveal(r,()=>{hud();reveal(.2)});
     },delay*1000+wait);
   };
-  const step=.45;
-  if(s.tw&&!st.flags.has('seen:'+id)){
+  // Text read in an earlier play appears quickly instead of typing out again.
+  const reread=MEM.seen.has(id);
+  if(s.end&&!MEM.endings.has(id)){MEM.endings.add(id)}
+  MEM.seen.add(id);saveMem();
+  const step=reread?.12:.45;
+  if(s.tw&&!reread&&!st.flags.has('seen:'+id)){
     st.flags.add('seen:'+id);
     const t=$('text');
     t.innerHTML=html(ns.concat(pre),step);
